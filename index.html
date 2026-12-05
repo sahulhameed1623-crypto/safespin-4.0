@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SafeSpin - 3D Virtual Industrial Factory Digital Twin</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Three.js and OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  
+  <!-- Custom Stylesheet -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Loading Screen -->
+  <div id="loading-screen" class="loading-overlay">
+    <div class="loader-content">
+      <div class="spinner-container">
+        <div class="spinner-ring"></div>
+        <div class="spinner-core"><i class="fa-solid fa-industry"></i></div>
+      </div>
+      <h2>SAFESPIN DIGITAL TWIN</h2>
+      <p class="tagline">Early Vibration Fault Detection &amp; Closed-Loop Action System</p>
+      <div class="progress-bar-container">
+        <div id="loading-bar" class="progress-bar"></div>
+      </div>
+      <div id="loading-status" class="loading-status">Initializing 3D Factory Environment...</div>
+    </div>
+  </div>
+
+  <!-- 3D Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Reticle / Object Hover Tooltip -->
+  <div id="object-tooltip" class="object-tooltip hidden">
+    <div class="tooltip-header">
+      <i class="fa-solid fa-crosshairs"></i>
+      <span id="tooltip-title">Motor Stator</span>
+    </div>
+    <div id="tooltip-desc" class="tooltip-desc">Click to inspect component telemetry</div>
+  </div>
+
+  <!-- Top Navigation HUD -->
+  <header class="top-hud">
+    <div class="brand-zone">
+      <div class="brand-logo">
+        <span class="logo-icon"><i class="fa-solid fa-arrows-spin fa-spin-pulse"></i></span>
+        <div class="brand-text">
+          <h1>SAFESPIN <span class="badge-twin">DIGITAL TWIN v2.4</span></h1>
+          <p>Closed-Loop Early Vibration Fault Detection</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Machine Status Indicator -->
+    <div class="status-summary-bar">
+      <div class="summary-item">
+        <span class="label">TARGET ASSET</span>
+        <span class="val highlight"><i class="fa-solid fa-gears"></i> MTR-IND-415V-01</span>
+      </div>
+      <div class="summary-item">
+        <span class="label">MACHINE HEALTH</span>
+        <span id="health-badge" class="badge-status badge-healthy">
+          <span class="status-dot"></span> <span id="health-text">OPTIMAL (98.6%)</span>
+        </span>
+      </div>
+      <div class="summary-item">
+        <span class="label">SYSTEM STATE</span>
+        <span id="system-state-badge" class="badge-status badge-normal">
+          <i class="fa-solid fa-shield-halved"></i> NORMAL OPERATION
+        </span>
+      </div>
+      <div class="summary-item">
+        <span class="label">ACTIVE TICKET</span>
+        <span id="active-ticket-badge" class="badge-status badge-idle">NO OPEN INCIDENT</span>
+      </div>
+    </div>
+
+    <!-- Right HUD Actions -->
+    <div class="header-actions">
+      <button id="btn-audio-toggle" class="hud-btn" title="Toggle Synthesized Industrial Audio">
+        <i class="fa-solid fa-volume-xmark"></i> <span>AUDIO: MUTED</span>
+      </button>
+      <button id="btn-history-toggle" class="hud-btn" title="View Maintenance History Log">
+        <i class="fa-solid fa-clock-rotate-left"></i> <span>HISTORY LOG</span>
+      </button>
+      <button id="btn-help-toggle" class="hud-btn" title="Keyboard & Navigation Help">
+        <i class="fa-solid fa-keyboard"></i> <span>CONTROLS</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Camera Navigation Floating Toolbar (Bottom Center) -->
+  <div class="camera-toolbar">
+    <span class="toolbar-label"><i class="fa-solid fa-video"></i> ZONES:</span>
+    <button class="cam-btn" data-preset="overview"><i class="fa-solid fa-warehouse"></i> Overview [1]</button>
+    <button class="cam-btn active" data-preset="motor"><i class="fa-solid fa-gears"></i> Motor [2]</button>
+    <button class="cam-btn" data-preset="zoneA"><i class="fa-solid fa-wave-square"></i> Zone A [3]</button>
+    <button class="cam-btn" data-preset="zoneB"><i class="fa-solid fa-industry"></i> Zone B [4]</button>
+    <button class="cam-btn" data-preset="zoneC"><i class="fa-solid fa-cogs"></i> Zone C [5]</button>
+    <button class="cam-btn" data-preset="zoneD"><i class="fa-solid fa-wrench"></i> Zone D [6]</button>
+    <button class="cam-btn" data-preset="zoneE"><i class="fa-solid fa-desktop"></i> Zone E [7]</button>
+    <button class="cam-btn" data-preset="zoneF"><i class="fa-solid fa-boxes-stacked"></i> Zone F [8]</button>
+    <button class="cam-btn" data-preset="topdown"><i class="fa-solid fa-map"></i> Top [9]</button>
+    <button class="cam-btn" data-preset="technician"><i class="fa-solid fa-user-gear"></i> Tech</button>
+    <button id="btn-reset-cam" class="cam-btn secondary" title="Reset View"><i class="fa-solid fa-arrows-rotate"></i></button>
+  </div>
+
+  <!-- Left Sidebar / Floating Control Panel -->
+  <aside class="hud-panel left-panel">
+    <!-- Fault Injection & AI Detection Section -->
+    <div class="panel-card ai-simulation-card">
+      <div class="card-header">
+        <div class="header-title">
+          <i class="fa-solid fa-brain"></i>
+          <h3>AI FAULT SIMULATION</h3>
+        </div>
+        <span class="badge-mini">SIMULATED EDGE AI</span>
+      </div>
+      
+      <p class="panel-subtitle">Inject synthetic mechanical vibration anomalies to trigger closed-loop detection:</p>
+      
+      <div class="fault-buttons-grid">
+        <button id="btn-fault-normal" class="fault-btn active" data-mode="NORMAL">
+          <div class="fault-icon text-success"><i class="fa-solid fa-circle-check"></i></div>
+          <div class="fault-info">
+            <span class="title">NORMAL</span>
+            <span class="desc">Smooth rotation &amp; baseline 0.18g</span>
+          </div>
+        </button>
+
+        <button id="btn-fault-imbalance" class="fault-btn" data-mode="IMBALANCE">
+          <div class="fault-icon text-warning"><i class="fa-solid fa-triangle-exclamation"></i></div>
+          <div class="fault-info">
+            <span class="title">IMBALANCE</span>
+            <span class="desc">Uneven mass @ 1X RPM harmonic</span>
+          </div>
+        </button>
+
+        <button id="btn-fault-misalignment" class="fault-btn" data-mode="MISALIGNMENT">
+          <div class="fault-icon text-danger"><i class="fa-solid fa-bolt"></i></div>
+          <div class="fault-info">
+            <span class="title">MISALIGNMENT</span>
+            <span class="desc">Angular offset @ 2X RPM harmonic</span>
+          </div>
+        </button>
+
+        <button id="btn-fault-estop" class="fault-btn estop-btn" data-mode="ESTOP">
+          <div class="fault-icon text-estop"><i class="fa-solid fa-hand"></i></div>
+          <div class="fault-info">
+            <span class="title">EMERGENCY STOP</span>
+            <span class="desc">Immediate brake &amp; power trip</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- AI Diagnosis Output Card -->
+      <div class="ai-diagnosis-box" id="ai-diagnosis-box">
+        <div class="diag-header">
+          <span class="diag-tag"><i class="fa-solid fa-microchip"></i> INFERENCE RESULT:</span>
+          <span id="ai-confidence" class="confidence-tag">CONFIDENCE: 99.2%</span>
+        </div>
+        <div class="diag-body">
+          <div class="diag-row">
+            <span class="diag-label">CLASSIFICATION:</span>
+            <span id="diag-fault-class" class="diag-val text-success">NORMAL BASELINE</span>
+          </div>
+          <div class="diag-row">
+            <span class="diag-label">PROBABLE CAUSE:</span>
+            <span id="diag-probable-cause" class="diag-val">Rotor balance and shaft alignment within ISO 10816-3 tolerances.</span>
+          </div>
+          <div class="diag-row">
+            <span class="diag-label">FREQUENCY PROFILE:</span>
+            <span id="diag-freq-profile" class="diag-val text-mono">Fundamental 29.8 Hz (1X), No Harmonics</span>
+          </div>
+          <div class="diag-row">
+            <span class="diag-label">AUTOMATION ACTION:</span>
+            <span id="diag-action-status" class="diag-val text-cyan">Continuous 1000Hz ADXL345 Monitoring</span>
+          </div>
+        </div>
+        <div class="ai-disclaimer">
+          <i class="fa-solid fa-circle-info"></i> Prototype uses rule-based simulated multi-parameter thresholding &amp; spectral harmonic analysis.
+        </div>
+      </div>
+    </div>
+
+    <!-- Closed-Loop Workflow & Maintenance Ticket Card -->
+    <div class="panel-card workflow-card">
+      <div class="card-header">
+        <div class="header-title">
+          <i class="fa-solid fa-arrows-spin"></i>
+          <h3>CLOSED-LOOP ACTION WORKFLOW</h3>
+        </div>
+        <span id="workflow-step-pill" class="badge-mini">STAGE: IDLE</span>
+      </div>
+
+      <!-- Visual Step Progress Tracker -->
+      <div class="workflow-steps">
+        <div class="wf-step" id="step-detect">
+          <div class="step-num">1</div>
+          <span class="step-name">DETECT</span>
+        </div>
+        <div class="wf-connector"></div>
+        <div class="wf-step" id="step-ticket">
+          <div class="step-num">2</div>
+          <span class="step-name">TICKET</span>
+        </div>
+        <div class="wf-connector"></div>
+        <div class="wf-step" id="step-inspect">
+          <div class="step-num">3</div>
+          <span class="step-name">INSPECT</span>
+        </div>
+        <div class="wf-connector"></div>
+        <div class="wf-step" id="step-repair">
+          <div class="step-num">4</div>
+          <span class="step-name">REPAIR</span>
+        </div>
+        <div class="wf-connector"></div>
+        <div class="wf-step" id="step-verify">
+          <div class="step-num">5</div>
+          <span class="step-name">VERIFY</span>
+        </div>
+        <div class="wf-connector"></div>
+        <div class="wf-step" id="step-close">
+          <div class="step-num">6</div>
+          <span class="step-name">CLOSE</span>
+        </div>
+      </div>
+
+      <!-- Active Ticket Details -->
+      <div id="ticket-container" class="ticket-container">
+        <div id="no-ticket-state" class="no-ticket-state">
+          <i class="fa-solid fa-clipboard-check"></i>
+          <p>No active anomalies detected.</p>
+          <small>Select Imbalance or Misalignment above to simulate fault detection and auto-generate an actionable maintenance ticket.</small>
+        </div>
+
+        <div id="active-ticket-state" class="active-ticket-state hidden">
+          <div class="ticket-top">
+            <span class="tkt-id" id="tkt-id">TKT-2026-9481</span>
+            <span class="tkt-priority" id="tkt-priority">HIGH PRIORITY</span>
+            <span class="tkt-status" id="tkt-status">OPEN</span>
+          </div>
+
+          <div class="ticket-grid">
+            <div class="tkt-item">
+              <span class="k">ASSET ID:</span>
+              <span class="v" id="tkt-asset">MTR-IND-415V-01</span>
+            </div>
+            <div class="tkt-item">
+              <span class="k">FAULT:</span>
+              <span class="v highlight" id="tkt-fault">ROTOR IMBALANCE</span>
+            </div>
+            <div class="tkt-item">
+              <span class="k">RMS VIBRATION:</span>
+              <span class="v text-mono" id="tkt-rms">0.46 g</span>
+            </div>
+            <div class="tkt-item">
+              <span class="k">CREST FACTOR:</span>
+              <span class="v text-mono" id="tkt-crest">2.63</span>
+            </div>
+            <div class="tkt-item full-width">
+              <span class="k">PROBABLE CAUSE:</span>
+              <span class="v" id="tkt-cause">Uneven rotor mass distribution / particulate deposition.</span>
+            </div>
+            <div class="tkt-item">
+              <span class="k">CREATED:</span>
+              <span class="v" id="tkt-time">--:--:--</span>
+            </div>
+            <div class="tkt-item">
+              <span class="k">TECHNICIAN:</span>
+              <span class="v highlight" id="tkt-tech">Tech Alex Vance (ID: T-84)</span>
+            </div>
+          </div>
+
+          <!-- Ticket Workflow Action Buttons -->
+          <div class="ticket-actions">
+            <button id="btn-dispatch-tech" class="action-btn primary">
+              <i class="fa-solid fa-person-walking"></i> Dispatch Technician
+            </button>
+            <button id="btn-start-repair" class="action-btn warning hidden">
+              <i class="fa-solid fa-wrench"></i> Start Machine Repair
+            </button>
+            <button id="btn-verify-repair" class="action-btn info hidden">
+              <i class="fa-solid fa-stethoscope"></i> Verify Machine Condition
+            </button>
+            <button id="btn-close-ticket" class="action-btn success hidden" disabled title="Requires verification first">
+              <i class="fa-solid fa-circle-check"></i> Close Ticket &amp; Archive
+            </button>
+          </div>
+
+          <!-- Repair Progress Bar -->
+          <div id="repair-progress-container" class="repair-progress-container hidden">
+            <div class="repair-labels">
+              <span id="repair-status-text">Technician Performing Precision Realignment...</span>
+              <span id="repair-percent-text">0%</span>
+            </div>
+            <div class="repair-bar-bg">
+              <div id="repair-bar-fill" class="repair-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Sidebar / Telemetry & Sensor Dashboard -->
+  <aside class="hud-panel right-panel">
+    <!-- Live Sensor Readings Card -->
+    <div class="panel-card telemetry-card">
+      <div class="card-header">
+        <div class="header-title">
+          <i class="fa-solid fa-gauge-high"></i>
+          <h3>LIVE SENSOR TELEMETRY</h3>
+        </div>
+        <span class="badge-mini live-indicator"><span class="pulse-dot"></span> LIVE 1000 Hz</span>
+      </div>
+
+      <!-- Sensor Metrics Grid -->
+      <div class="metrics-grid">
+        <!-- RMS Vibration -->
+        <div class="metric-box" id="metric-box-rms">
+          <div class="metric-icon"><i class="fa-solid fa-wave-square"></i></div>
+          <div class="metric-data">
+            <span class="metric-title">RMS VIBRATION</span>
+            <div class="metric-val-wrap">
+              <span id="val-rms" class="metric-number">0.18</span>
+              <span class="metric-unit">g</span>
+            </div>
+            <span class="metric-norm">Nominal: &lt; 0.25 g</span>
+          </div>
+        </div>
+
+        <!-- Peak Acceleration -->
+        <div class="metric-box" id="metric-box-peak">
+          <div class="metric-icon"><i class="fa-solid fa-chart-line"></i></div>
+          <div class="metric-data">
+            <span class="metric-title">PEAK ACCEL</span>
+            <div class="metric-val-wrap">
+              <span id="val-peak" class="metric-number">0.42</span>
+              <span class="metric-unit">g</span>
+            </div>
+            <span class="metric-norm">Max Peak: &lt; 0.70 g</span>
+          </div>
+        </div>
+
+        <!-- Crest Factor -->
+        <div class="metric-box" id="metric-box-crest">
+          <div class="metric-icon"><i class="fa-solid fa-bolt-lightning"></i></div>
+          <div class="metric-data">
+            <span class="metric-title">CREST FACTOR</span>
+            <div class="metric-val-wrap">
+              <span id="val-crest" class="metric-number">2.33</span>
+              <span class="metric-unit">ratio</span>
+            </div>
+            <span class="metric-norm">Ideal: 2.0 - 2.5</span>
+          </div>
+        </div>
+
+        <!-- Stator Temperature -->
+        <div class="metric-box" id="metric-box-temp">
+          <div class="metric-icon"><i class="fa-solid fa-temperature-three-quarters"></i></div>
+          <div class="metric-data">
+            <span class="metric-title">STATOR TEMP</span>
+            <div class="metric-val-wrap">
+              <span id="val-temp" class="metric-number">42.5</span>
+              <span class="metric-unit">°C</span>
+            </div>
+            <span class="metric-norm">Limit: 75.0 °C</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Edge Hardware Diagnostics Bar -->
+      <div class="hardware-status-row">
+        <div class="hw-chip">
+          <i class="fa-solid fa-microchip text-cyan"></i>
+          <span>ESP32 Gateway: <strong class="text-success">ONLINE</strong></span>
+        </div>
+        <div class="hw-chip">
+          <i class="fa-solid fa-satellite-dish text-cyan"></i>
+          <span>ADXL345: <strong class="text-success">SPI 3-AXIS</strong></span>
+        </div>
+        <div class="hw-chip">
+          <i class="fa-solid fa-thermometer text-cyan"></i>
+          <span>DS18B20: <strong class="text-success">1-WIRE OK</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Chart.js Vibration Graph Card -->
+    <div class="panel-card chart-card">
+      <div class="card-header">
+        <div class="header-title">
+          <i class="fa-solid fa-chart-area"></i>
+          <h3>REAL-TIME ACCELERATION (ADXL345)</h3>
+        </div>
+        <div class="chart-legend-custom">
+          <span class="legend-color"></span> Vibration Waveform (g)
+        </div>
+      </div>
+      
+      <div class="chart-wrapper">
+        <canvas id="vibrationChart"></canvas>
+      </div>
+
+      <div class="chart-footer">
+        <span class="sim-tag"><i class="fa-solid fa-flask"></i> SIMULATED HARMONIC WAVEFORM</span>
+        <span id="waveform-sampling">1000 SPS • 50 SAMPLES ROLLING</span>
+      </div>
+    </div>
+
+    <!-- 3D Machinery Physical State Card -->
+    <div class="panel-card machine-state-card">
+      <div class="card-header">
+        <div class="header-title">
+          <i class="fa-solid fa-tachograph-digital"></i>
+          <h3>ASSET PHYSICAL STATUS</h3>
+        </div>
+        <span id="tower-light-state" class="badge-mini text-success">
+          <i class="fa-solid fa-traffic-light"></i> GREEN BEACON
+        </span>
+      </div>
+
+      <div class="physical-specs">
+        <div class="spec-row">
+          <span>Shaft Speed:</span>
+          <strong id="val-rpm" class="text-mono">1,785 RPM (29.8 Hz)</strong>
+        </div>
+        <div class="spec-row">
+          <span>Bearing Vibration Level:</span>
+          <strong id="val-iso-zone" class="text-success">ISO Class I: Zone A (Good)</strong>
+        </div>
+        <div class="spec-row">
+          <span>Shaft Coupling Status:</span>
+          <strong id="val-coupling-state" class="text-cyan">Aligned (&lt; 0.05 mm)</strong>
+        </div>
+        <div class="spec-row">
+          <span>Conveyor Belt Speed:</span>
+          <strong id="val-conveyor-speed" class="text-mono">0.45 m/s (Nominal)</strong>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Interactive Component Inspection Modal (Triggered by 3D click or button) -->
+  <div id="inspection-modal" class="inspection-modal hidden">
+    <div class="modal-content glassmorphism">
+      <button id="btn-close-modal" class="modal-close-btn">&times;</button>
+      <div class="modal-header">
+        <div class="modal-icon" id="modal-icon"><i class="fa-solid fa-gears"></i></div>
+        <div>
+          <h2 id="modal-title">Three-Phase Induction Motor</h2>
+          <span class="modal-subtitle" id="modal-subtitle">Siemens SIMOTICS SD Industrial Motor • 415V / 15kW</span>
+        </div>
+      </div>
+      
+      <div class="modal-body">
+        <div class="modal-grid">
+          <div class="modal-spec-col" id="modal-specs">
+            <!-- Dynamic specs inserted via script.js -->
+          </div>
+          <div class="modal-diag-col">
+            <h4>Live Diagnostic Insight</h4>
+            <div class="modal-diag-card" id="modal-diag-text">
+              Normal operational parameters. Shaft dynamic balance is well within ISO 10816 limits.
+            </div>
+            <div class="modal-actions-bar">
+              <button id="modal-focus-btn" class="modal-btn primary"><i class="fa-solid fa-camera"></i> Focus 3D Camera</button>
+              <button id="modal-action-btn" class="modal-btn secondary"><i class="fa-solid fa-wrench"></i> Action Guide</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Maintenance History Modal -->
+  <div id="history-modal" class="inspection-modal hidden">
+    <div class="modal-content glassmorphism history-modal-content">
+      <button id="btn-close-history" class="modal-close-btn">&times;</button>
+      <div class="modal-header">
+        <div class="modal-icon text-cyan"><i class="fa-solid fa-clock-rotate-left"></i></div>
+        <div>
+          <h2>CLOSED-LOOP MAINTENANCE AUDIT TRAIL</h2>
+          <span class="modal-subtitle">Tamper-evident ISO 55000 Asset Lifecycle Records</span>
+        </div>
+      </div>
+      
+      <div class="history-table-container">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Ticket ID</th>
+              <th>Asset</th>
+              <th>Fault Mode</th>
+              <th>Initial RMS</th>
+              <th>Verified RMS</th>
+              <th>Technician</th>
+              <th>Timestamp</th>
+              <th>Resolution Status</th>
+            </tr>
+          </thead>
+          <tbody id="history-table-body">
+            <!-- Dynamically populated rows -->
+            <tr>
+              <td><code>TKT-2026-8910</code></td>
+              <td>MTR-IND-415V-01</td>
+              <td><span class="history-badge badge-warning">Imbalance</span></td>
+              <td>0.45 g</td>
+              <td>0.17 g</td>
+              <td>Tech Alex Vance</td>
+              <td>2026-11-10 14:22</td>
+              <td><span class="history-badge badge-closed"><i class="fa-solid fa-check-double"></i> VERIFIED &amp; CLOSED</span></td>
+            </tr>
+            <tr>
+              <td><code>TKT-2026-8201</code></td>
+              <td>MTR-IND-415V-01</td>
+              <td><span class="history-badge badge-danger">Misalignment</span></td>
+              <td>0.51 g</td>
+              <td>0.18 g</td>
+              <td>Tech Sarah Jenkins</td>
+              <td>2026-11-04 09:15</td>
+              <td><span class="history-badge badge-closed"><i class="fa-solid fa-check-double"></i> VERIFIED &amp; CLOSED</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help & Navigation Controls Modal -->
+  <div id="help-modal" class="inspection-modal hidden">
+    <div class="modal-content glassmorphism help-modal-content">
+      <button id="btn-close-help" class="modal-close-btn">&times;</button>
+      <div class="modal-header">
+        <div class="modal-icon text-cyan"><i class="fa-solid fa-circle-question"></i></div>
+        <div>
+          <h2>SAFESPIN 3D CONTROLS &amp; FEATURES</h2>
+          <span class="modal-subtitle">Industrial Digital Twin Navigation Guide</span>
+        </div>
+      </div>
+      
+      <div class="controls-guide-grid">
+        <div class="guide-card">
+          <h4><i class="fa-solid fa-computer-mouse"></i> Mouse Navigation</h4>
+          <ul>
+            <li><strong>Left Click + Drag:</strong> Orbit camera around target</li>
+            <li><strong>Right Click + Drag:</strong> Pan camera horizontally &amp; vertically</li>
+            <li><strong>Scroll Wheel:</strong> Zoom in / zoom out</li>
+            <li><strong>Left Click on 3D Objects:</strong> Inspect components (Motor, Sensors, Technician, Panels, Conveyor, E-Stop)</li>
+          </ul>
+        </div>
+
+        <div class="guide-card">
+          <h4><i class="fa-solid fa-keyboard"></i> Keyboard Shortcuts</h4>
+          <ul>
+            <li><strong>W / A / S / D:</strong> First-person camera movement</li>
+            <li><strong>Q / E:</strong> Lower / Raise camera altitude</li>
+            <li><strong>1 - 6:</strong> Switch camera presets directly</li>
+            <li><strong>Space:</strong> Emergency Stop toggle</li>
+            <li><strong>Esc:</strong> Close open modals</li>
+          </ul>
+        </div>
+
+        <div class="guide-card full">
+          <h4><i class="fa-solid fa-route"></i> Closed-Loop Workflow Demo Steps</h4>
+          <ol>
+            <li>Select <strong>IMBALANCE</strong> or <strong>MISALIGNMENT</strong> in the AI panel on the left.</li>
+            <li>Observe realistic 3D motor vibration, flashing stack warning lights, elevated live graphs, and auto-generated maintenance ticket.</li>
+            <li>Click <strong>"Dispatch Technician"</strong>: Watch 3D technician walk to the motor foundation.</li>
+            <li>Click <strong>"Start Machine Repair"</strong>: Watch live repair progress bar and mechanical maintenance actions.</li>
+            <li>Click <strong>"Verify Machine Condition"</strong>: Sensor readings normalize back to green baseline.</li>
+            <li>Click <strong>"Close Ticket &amp; Archive"</strong>: Ticket moves to CLOSED and archives into audit history!</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Interactive Toast / Notification -->
+  <div id="toast-notification" class="toast-notification hidden">
+    <div class="toast-icon"><i class="fa-solid fa-bell"></i></div>
+    <div class="toast-message" id="toast-message">Notification message here</div>
+  </div>
+
+  <!-- Main JavaScript File -->
+  <script src="script.js"></script>
+</body>
+</html>
